@@ -57,7 +57,7 @@ arch=$(uname -m | tr '[:upper:]' '[:lower:]')
 echo -e "${BLUE}检测系统架构...${NC}"
 echo -e "当前架构: ${YELLOW}$arch${NC}"
 
-# 根据架构名称选择架构标识
+# 根据架构选择架构标识，并据此拼接下载地址
 case "$arch" in
     "arm64"|"aarch64")
         arch_tag="aarch64"
@@ -74,51 +74,13 @@ case "$arch" in
         ;;
 esac
 
-# 选择 qBittorrent 版本
-echo -e "${BLUE}请选择要安装的 qBittorrent 版本：${NC}"
-echo -e "  ${GREEN}1)${NC} 4.4.5"
-echo -e "  ${GREEN}2)${NC} 5.1.4"
-read -rp "请输入选项 [1-2] (默认 1): " version_choice
+# 固定版本，不再提供选择
+qb_version="5.0.5"
 
-case "$version_choice" in
-    "2")
-        qb_version="5.1.4"
-        ;;
-    "1"|"")
-        qb_version="4.4.5"
-        ;;
-    *)
-        echo -e "${RED}无效选项，默认使用 4.4.5${NC}"
-        qb_version="4.4.5"
-        ;;
-esac
+# 根据架构直接指定下载地址（同一 release 版本，不同架构文件名）
+url="https://github.com/userdocs/qbittorrent-nox-static/releases/download/release-5.0.5_v1.2.20/${arch_tag}-qbittorrent-nox"
 
-echo -e "${GREEN}已选择 qBittorrent 版本: $qb_version${NC}"
-
-# 根据版本和架构直接指定下载地址
-case "$qb_version" in
-    "4.4.5")
-        case "$arch_tag" in
-            "aarch64")
-                url="https://github.com/userdocs/qbittorrent-nox-static/releases/download/release-4.4.5_v2.0.8/aarch64-qbittorrent-nox"
-                ;;
-            "x86_64")
-                url="https://github.com/userdocs/qbittorrent-nox-static/releases/download/release-4.4.5_v2.0.8/x86_64-qbittorrent-nox"
-                ;;
-        esac
-        ;;
-    "5.1.4")
-        case "$arch_tag" in
-            "aarch64")
-                url="https://github.com/userdocs/qbittorrent-nox-static/releases/download/release-5.1.4_v2.0.12/aarch64-qbittorrent-nox"
-                ;;
-            "x86_64")
-                url="https://github.com/userdocs/qbittorrent-nox-static/releases/download/release-5.1.4_v2.0.12/x86_64-qbittorrent-nox"
-                ;;
-        esac
-        ;;
-esac
-
+echo -e "${GREEN}将安装 qBittorrent 版本: $qb_version (${arch_tag})${NC}"
 echo -e "${BLUE}下载地址: ${YELLOW}$url${NC}"
 
 # 下载qbittorrent-nox并赋予可执行权限
@@ -156,38 +118,32 @@ echo -e "${GREEN}服务已启动${NC}"
 echo -e "${YELLOW}服务状态如下：${NC}"
 systemctl status qbittorrent --no-pager
 
-# ================= 5.1.4 提取临时密码 =================
-if [[ "$qb_version" == "5.1.4" ]]; then
-    echo -e "\n${BLUE}等待 5 秒以获取 qBittorrent 5.1.4 临时密码...${NC}"
-    sleep 5
+# ================= 提取临时密码 (qBittorrent 5.x) =================
+echo -e "\n${BLUE}等待 5 秒以获取 qBittorrent 5.0.5 临时密码...${NC}"
+sleep 5
 
-    # 从 journalctl 日志中提取临时密码（qBittorrent 5.x 启动时会打印临时密码）
-    temp_password=$(journalctl -u qbittorrent --no-pager -n 100 2>/dev/null \
-        | grep -iE "temporary password" \
-        | tail -n 1 \
-        | sed -E 's/.*temporary password[^:]*:[[:space:]]*//I' \
-        | tr -d '\r' \
-        | xargs)
+# 从 journalctl 日志中提取临时密码（qBittorrent 5.x 启动时会打印临时密码）
+temp_password=$(journalctl -u qbittorrent --no-pager -n 100 2>/dev/null \
+    | grep -iE "temporary password" \
+    | tail -n 1 \
+    | sed -E 's/.*temporary password[^:]*:[[:space:]]*//I' \
+    | tr -d '\r' \
+    | xargs)
 
-    if [[ -n "$temp_password" ]]; then
-        echo -e "${GREEN}========================================${NC}"
-        echo -e "${GREEN}  qBittorrent 5.1.4 临时登录密码:${NC}"
-        echo -e "${YELLOW}  ${temp_password}${NC}"
-        echo -e "${GREEN}========================================${NC}"
-        echo -e "${YELLOW}提示：首次登录 WebUI 请使用用户名 admin 和上述临时密码。${NC}"
-        echo -e "${YELLOW}登录后请及时在 WebUI 中修改密码。${NC}"
-    else
-        echo -e "${YELLOW}未在日志中自动提取到临时密码，请手动查看：${NC}"
-        echo -e "${YELLOW}  journalctl -u qbittorrent --no-pager -n 50${NC}"
-        echo -e "${YELLOW}或查看服务状态输出中的 'temporary password' 行。${NC}"
-    fi
+if [[ -n "$temp_password" ]]; then
+    echo -e "${GREEN}========================================${NC}"
+    echo -e "${GREEN}  qBittorrent 5.0.5 临时登录密码:${NC}"
+    echo -e "${YELLOW}  ${temp_password}${NC}"
+    echo -e "${GREEN}========================================${NC}"
+    echo -e "${YELLOW}提示：首次登录 WebUI 请使用用户名 admin 和上述临时密码。${NC}"
+    echo -e "${YELLOW}登录后请及时在 WebUI 中修改密码。${NC}"
+else
+    echo -e "${YELLOW}未在日志中自动提取到临时密码，请手动查看：${NC}"
+    echo -e "${YELLOW}  journalctl -u qbittorrent --no-pager -n 50${NC}"
+    echo -e "${YELLOW}或查看服务状态输出中的 'temporary password' 行。${NC}"
 fi
 
 echo -e "\n${GREEN}安装完成！${NC}"
-echo -e "${YELLOW}已安装版本: qBittorrent $qb_version${NC}"
+echo -e "${YELLOW}已安装版本: qBittorrent $qb_version (${arch_tag})${NC}"
 echo -e "${YELLOW}默认 WebUI 端口通常为: 8080${NC}"
-if [[ "$qb_version" == "5.1.4" ]]; then
-    echo -e "${YELLOW}默认用户名: admin ，密码为上方提取的临时密码（若未提取到请查看日志）。${NC}"
-else
-    echo -e "${YELLOW}默认用户名: admin , 默认密码: adminadmin${NC}"
-fi
+echo -e "${YELLOW}默认用户名: admin ，密码为上方提取的临时密码（若未提取到请查看日志）。${NC}"
