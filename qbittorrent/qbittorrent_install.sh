@@ -17,33 +17,28 @@ if [[ "$mode_choice" == "2" ]]; then
     # ================= 卸载流程 =================
     echo -e "${BLUE}开始卸载 qBittorrent...${NC}"
 
-    # 1. 停止服务
     if systemctl is-active --quiet qbittorrent 2>/dev/null; then
         echo -e "停止 qbittorrent 服务..."
         systemctl stop qbittorrent
     fi
 
-    # 2. 禁用开机自启
     if systemctl is-enabled --quiet qbittorrent 2>/dev/null; then
         echo -e "禁用 qbittorrent 开机自启..."
         systemctl disable qbittorrent
     fi
 
-    # 3. 删除 systemd 服务文件
     SERVICE_FILE="/etc/systemd/system/qbittorrent.service"
     if [[ -f "$SERVICE_FILE" ]]; then
         echo -e "删除服务文件: $SERVICE_FILE"
         rm -f "$SERVICE_FILE"
     fi
 
-    # 4. 删除二进制文件
     BINARY_FILE="/root/qbittorrent-nox"
     if [[ -f "$BINARY_FILE" ]]; then
         echo -e "删除程序文件: $BINARY_FILE"
         rm -f "$BINARY_FILE"
     fi
 
-    # 5. 重载 systemd
     systemctl daemon-reload
     echo -e "${GREEN}卸载完成。${NC}"
     echo -e "${YELLOW}注意：配置文件（如 ~/.config/qBittorrent/）未被删除，如需彻底清理请手动删除。${NC}"
@@ -51,13 +46,11 @@ if [[ "$mode_choice" == "2" ]]; then
 fi
 
 # ================= 安装流程 =================
-# 定义架构名称（转换为小写以统一比较）
 arch=$(uname -m | tr '[:upper:]' '[:lower:]')
 
 echo -e "${BLUE}检测系统架构...${NC}"
 echo -e "当前架构: ${YELLOW}$arch${NC}"
 
-# 根据架构选择架构标识，并据此拼接下载地址
 case "$arch" in
     "arm64"|"aarch64")
         arch_tag="aarch64"
@@ -74,23 +67,20 @@ case "$arch" in
         ;;
 esac
 
-# 固定版本，不再提供选择
+# 固定版本
 qb_version="5.0.5"
-
-# 根据架构直接指定下载地址（同一 release 版本，不同架构文件名）
 url="https://github.com/userdocs/qbittorrent-nox-static/releases/download/release-5.0.5_v1.2.20/${arch_tag}-qbittorrent-nox"
 
 echo -e "${GREEN}将安装 qBittorrent 版本: $qb_version (${arch_tag})${NC}"
 echo -e "${BLUE}下载地址: ${YELLOW}$url${NC}"
 
-# 下载qbittorrent-nox并赋予可执行权限
 echo -e "${BLUE}开始下载qBittorrent...${NC}"
 cd /root || { echo -e "${RED}错误：无法进入/root目录${NC}"; exit 1; }
 wget "$url" -O qbittorrent-nox || { echo -e "${RED}错误：下载失败${NC}"; exit 1; }
 chmod +x qbittorrent-nox
 echo -e "${GREEN}下载完成并设置可执行权限${NC}"
 
-# 配置systemd服务
+# 配置systemd服务（ExecStart 加入 --confirm-legal-notice，隐藏法律声明）
 echo -e "${BLUE}配置systemd服务...${NC}"
 cat << "EOF" > /etc/systemd/system/qbittorrent.service
 [Unit]
@@ -101,7 +91,7 @@ Wants=network-online.target
 [Service]
 LimitNOFILE=512000
 User=root
-ExecStart=/root/qbittorrent-nox
+ExecStart=/root/qbittorrent-nox --confirm-legal-notice
 Restart=on-failure
 RestartSec=5
 
@@ -109,7 +99,6 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
-# 更新配置并启动服务
 echo -e "${BLUE}启动qBittorrent服务...${NC}"
 systemctl daemon-reload
 systemctl enable qbittorrent
@@ -118,15 +107,15 @@ echo -e "${GREEN}服务已启动${NC}"
 echo -e "${YELLOW}服务状态如下：${NC}"
 systemctl status qbittorrent --no-pager
 
-# ================= 提取临时密码 (qBittorrent 5.x) =================
+# ================= 提取临时密码（兼容中英文） =================
 echo -e "\n${BLUE}等待 5 秒以获取 qBittorrent 5.0.5 临时密码...${NC}"
 sleep 5
 
-# 从 journalctl 日志中提取临时密码（qBittorrent 5.x 启动时会打印临时密码）
+# qBittorrent 5.x 会打印临时密码，中文界面日志中为“临时密码”，英文为 "temporary password"
 temp_password=$(journalctl -u qbittorrent --no-pager -n 100 2>/dev/null \
-    | grep -iE "temporary password" \
+    | grep -iE "temporary password|临时密码" \
     | tail -n 1 \
-    | sed -E 's/.*temporary password[^:]*:[[:space:]]*//I' \
+    | sed -E 's/.*(temporary password|临时密码)[^:：]*[:：][[:space:]]*//I' \
     | tr -d '\r' \
     | xargs)
 
@@ -140,7 +129,7 @@ if [[ -n "$temp_password" ]]; then
 else
     echo -e "${YELLOW}未在日志中自动提取到临时密码，请手动查看：${NC}"
     echo -e "${YELLOW}  journalctl -u qbittorrent --no-pager -n 50${NC}"
-    echo -e "${YELLOW}或查看服务状态输出中的 'temporary password' 行。${NC}"
+    echo -e "${YELLOW}或查看服务状态输出中的 'temporary password' / '临时密码' 行。${NC}"
 fi
 
 echo -e "\n${GREEN}安装完成！${NC}"
